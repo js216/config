@@ -3,14 +3,35 @@
 # ~/.xinitrc
 #
 
+# HiDPI: 1.5x scaling via Xft.dpi: 144 in ~/.Xdefaults; GTK can't do
+# fractional widget scaling, so keep it at 1x and let fonts follow Xft.dpi
+export GDK_SCALE=1
+
 # export X session env to systemd --user and D-Bus, so activated services
 # (notably xdg-desktop-portal-gtk, which Flatpak apps use for file dialogs)
 # have a display to draw on
-dbus-update-activation-environment --systemd DISPLAY XAUTHORITY
-xrandr --output DP-4 --auto --output DP-6 --auto --left-of DP-4 --output HDMI-1-1 --auto --left-of DP-6
+dbus-update-activation-environment --systemd DISPLAY XAUTHORITY GDK_SCALE
+
+# load X resources into the server (Chrome/Qt read Xft.dpi from there)
+xrdb -merge ~/.Xdefaults
+
+# wait (up to ~2s) for X to pick up the second GPU's HDMI output
+for i in $(seq 20); do
+    xrandr --current | grep -q '^HDMI-1-1 ' && break
+    sleep 0.1
+done
+
+xrandr --output HDMI-1-1 --mode 3840x2160 --pos 0x0 \
+       --output DP-6     --mode 3840x2160 --pos 3840x0 \
+       --output DP-4     --mode 3840x2160 --pos 7680x0 --primary
+
+# DP-4 can come up scanning out the 0,0 region (a copy of HDMI-1-1) even
+# though xrandr reports it at +7680; turning it off and on again fixes it
+xrandr --output DP-4 --off
+xrandr --output DP-4 --mode 3840x2160 --pos 7680x0 --primary
 
 # set desktop background
-/usr/bin/feh --bg-fill /home/jk/personal/1418047280-bg.jpg
+/usr/bin/feh --bg-fill /home/jk/personal/bg-colorized.png
 
 # status bar for dwm
 while true; do
