@@ -7,7 +7,7 @@
 # (notably xdg-desktop-portal-gtk, which Flatpak apps use for file dialogs)
 # have a display to draw on
 dbus-update-activation-environment --systemd DISPLAY XAUTHORITY
-xrandr --output DP-4 --auto --output DP-6 --auto --right-of DP-4 --output HDMI-1-1 --auto --right-of DP-6
+xrandr --output DP-4 --auto --output DP-6 --auto --left-of DP-4 --output HDMI-1-1 --auto --left-of DP-6
 
 # set desktop background
 /usr/bin/feh --bg-fill /home/jk/personal/1418047280-bg.jpg
