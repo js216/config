@@ -7,6 +7,7 @@
 # (notably xdg-desktop-portal-gtk, which Flatpak apps use for file dialogs)
 # have a display to draw on
 dbus-update-activation-environment --systemd DISPLAY XAUTHORITY
+xrandr --output DP-4 --auto --output DP-6 --auto --right-of DP-4 --output HDMI-1-1 --auto --right-of DP-6
 
 # set desktop background
 /usr/bin/feh --bg-fill /home/jk/personal/1418047280-bg.jpg
@@ -14,7 +15,7 @@ dbus-update-activation-environment --systemd DISPLAY XAUTHORITY
 # status bar for dwm
 while true; do
    xsetroot -name "\
-       $( acpi -V|head -n 1|awk '{print $4" "$5}'|sed 's/,//' ) $( free | awk 'FNR == 2 {printf "%.0f%%",$3/$2*100}') $(cat /proc/loadavg|awk '{print $2}'|sed 's/,//') $( date +"%a %F %R" )" && sleep 10s
+       $( free | awk 'FNR == 2 {printf "%.0f%%",$3/$2*100}') $(cat /proc/loadavg|awk '{print $2}'|sed 's/,//') $( date +"%a %F %R" )" && sleep 10s
    xkbset m
 done &
 
