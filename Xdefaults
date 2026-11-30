@@ -1,6 +1,7 @@
-#*faceName: Dejavu Sans Mono:size=10
-*faceName: Ac437 IBM VGA 8x16:size=14
+!*faceName: Dejavu Sans Mono:size=10
+*faceName: Ac437 IBM VGA 8x14:pixelsize=48:matrix=0.8 0 0 1:antialias=false:hinting=false
 *background:    #000000
 *foreground:    #bbbb99
 XTerm*eightBitInput: false
 XTerm*colorBDMode: true
+Xft.dpi: 144
