@@ -74,6 +74,7 @@ static const char *calccmd[]       = { "st", "-g", "41x24", "orpie", NULL };
 static const char *invertcmd[]     = { "xcalib", "-invert", "-alter", NULL };
 static const char *bpcmd[]         = { "brightnessctl", "set", "400+", NULL };
 static const char *bmcmd[]         = { "brightnessctl", "set", "400-", NULL };
+static const char *findcursorcmd[] = { "/home/jk/prog/find-cursor/find-cursor", "-s", "640", "-d", "80", "-l", "8", "-o", "2", "-c", "red", NULL };
 
 static Key keys[] = {
 	/* modifier            key        function        argument */
@@ -148,7 +149,7 @@ static Key keys[] = {
 	{ MODKEY|ShiftMask,    XK_h,      spawn,          {.v = nullcmd } },
 	{ MODKEY|ShiftMask,    XK_j,      spawn,          {.v = sscmd } },
 	{ MODKEY|ShiftMask,    XK_l,      spawn,          {.v = nullcmd } },
-	{ MODKEY|ShiftMask,    XK_m,      spawn,          {.v = nullcmd } },
+	{ MODKEY|ShiftMask,    XK_m,      spawn,          {.v = findcursorcmd } },
 	{ MODKEY|ShiftMask,    XK_k,      spawn,          {.v = nullcmd } },
 	{ MODKEY|ShiftMask,    XK_c,      killclient,     {0} },
 //	{ MODKEY|ShiftMask,    XK_Down,   moveresize,     {.v = (int []){ 0, 0, 0, 25 }}},
