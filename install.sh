@@ -25,3 +25,7 @@ ln -i zathurarc     ~/.config/zathura/zathurarc
 
 mkdir -p  ~/.config/rofi
 ln -i rofi.rasi     ~/.config/rofi/config.rasi
+
+mkdir -p  ~/.config/pipewire/pipewire.conf.d ~/.config/pipewire/pipewire-pulse.conf.d
+ln -i pipewire-rt.conf ~/.config/pipewire/pipewire.conf.d/rt.conf
+ln -i pipewire-rt.conf ~/.config/pipewire/pipewire-pulse.conf.d/rt.conf
