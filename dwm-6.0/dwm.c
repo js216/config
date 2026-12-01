@@ -1222,9 +1222,13 @@ manage(Window w, XWindowAttributes *wa) {
 	attachstack(c);
 	XMoveResizeWindow(dpy, c->win, c->x + 2 * sw, c->y, c->w, c->h); /* some windows require this */
 	setclientstate(c, NormalState);
-	if (c->mon == selmon)
-		unfocus(selmon->sel, False);
-	c->mon->sel = c;
+	/* a window opened on a hidden tag must not become its monitor's
+	 * selection, or that monitor's bar shows its title */
+	if(ISVISIBLE(c)) {
+		if (c->mon == selmon)
+			unfocus(selmon->sel, False);
+		c->mon->sel = c;
+	}
 	arrange(c->mon);
 	XMapWindow(dpy, c->win);
 	focus(NULL);
