@@ -287,6 +287,9 @@ static Display *dpy;
 static DC dc;
 static Monitor *mons = NULL, *selmon = NULL;
 static Monitor *lastmon = NULL, *curmon = NULL; /* focused monitor before the current one, for swapmon */
+static Client *moved = NULL;      /* window swapmon moved to an empty monitor, */
+static Monitor *movedfrom = NULL; /* where it came from, */
+static unsigned int movedtags;    /* and its tags there */
 static Window root;
 
 /* configuration, allows nested code to access above variables */
@@ -534,6 +537,8 @@ cleanupmon(Monitor *mon) {
 		lastmon = NULL;
 	if(curmon == mon)
 		curmon = NULL;
+	if(movedfrom == mon)
+		movedfrom = NULL;
 	XUnmapWindow(dpy, mon->barwin);
 	XDestroyWindow(dpy, mon->barwin);
 	free(mon);
@@ -1920,6 +1925,8 @@ unmanage(Client *c, Bool destroyed) {
 	Monitor *m = c->mon;
 	XWindowChanges wc;
 
+	if(c == moved)
+		moved = NULL;
 	/* The server grab construct avoids race conditions. */
 	detach(c);
 	detachstack(c);
@@ -2247,15 +2254,55 @@ xerrorstart(Display *dpy, XErrorEvent *ee) {
 	return -1;
 }
 
+/* move c to monitor m with the given tags, as master, and focus it */
+static void
+movetomon(Client *c, Monitor *m, unsigned int tags) {
+	Monitor *from = c->mon;
+	Client *t;
+
+	detach(c);
+	detachstack(c);
+	c->mon = m;
+	c->tags = tags;
+	attach(c);
+	attachstack(c);
+	for(t = from->stack; t && !ISVISIBLE(t); t = t->snext);
+	from->sel = t;
+	focus(c);
+	arrange(from);
+	arrange(m);
+}
+
 /* swap the focused window with the selected window of the previously
  * focused monitor: each takes the other's monitor, tags and place in
- * the layout; focus follows, so pressing again swaps them back */
+ * the layout; focus follows, so pressing again swaps them back.
+ * On an empty monitor, bring the last focused window there instead;
+ * pressing again with that window focused sends it back. */
 void
 swapmon(const Arg *arg) {
 	Client *a = selmon->sel, *b, **pa, **pb, *t;
 	Monitor *ma = selmon, *mb;
 	unsigned int tags;
 
+	if(!a) {
+		for(mb = mons; mb && mb != curmon; mb = mb->next);
+		if(!mb || mb == ma || !(b = mb->sel) || b->isfloating)
+			return;
+		moved = b;
+		movedfrom = mb;
+		movedtags = b->tags;
+		movetomon(b, ma, ma->tagset[ma->seltags]);
+		return;
+	}
+	if(a == moved) {
+		mb = movedfrom;
+		moved = NULL;
+		movedfrom = NULL;
+		if(mb && mb != ma && !a->isfloating) {
+			movetomon(a, mb, movedtags);
+			return;
+		}
+	}
 	for(mb = mons; mb && mb != lastmon; mb = mb->next);
 	if(!a || !mb || mb == ma || !(b = mb->sel) || a->isfloating || b->isfloating)
 		return;
@@ -2277,6 +2324,8 @@ swapmon(const Arg *arg) {
 	attachstack(b);
 	ma->sel = b;
 	mb->sel = a;
+	if(b == moved)
+		moved = NULL;
 	focus(a);
 	arrange(ma);
 	arrange(mb);
