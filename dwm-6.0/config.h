@@ -52,7 +52,9 @@ static const Layout layouts[] = {
 #define SHCMD(cmd) { .v = (const char*[]){ "/bin/sh", "-c", cmd, NULL } }
 
 /* commands */
-static const char *dmenucmd[]      = { "rofi", "-show", "run", NULL };
+static const char *dmenucmd[]      = { "rofi", "-show", "combi",
+	"-modes", "combi,run,files:/home/jk/personal/config/scripts/launch.sh",
+	"-combi-modes", "run,files", NULL };
 static const char *termcmd[]       = { "xterm", NULL };
 static const char *filescmd[]      = { "doublecmd", NULL };
 static const char *xkillcmd[]      = { "xkill", NULL };
