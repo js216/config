@@ -22,3 +22,6 @@ ln -i local-mp.xml  ~/.local/share/mime/packages
 
 mkdir -p  ~/.config/zathura
 ln -i zathurarc     ~/.config/zathura/zathurarc
+
+mkdir -p  ~/.config/rofi
+ln -i rofi.rasi     ~/.config/rofi/config.rasi
