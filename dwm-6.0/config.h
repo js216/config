@@ -119,6 +119,7 @@ static Key keys[] = {
 	//{ MODKEY,              XK_n,      setlayout,      {.v = &layouts[8]} },
 	{ MODKEY,              XK_m,      setlayout,      {.v = &layouts[2]} },
 	{ MODKEY,              XK_Return, zoom,           {0} },
+	{ MODKEY,              XK_backslash, swapmon,     {0} },
 	{ MODKEY,              XK_Down,   spawn,          {.v = bmcmd } },
 	{ MODKEY,              XK_Up,     spawn,          {.v = bpcmd } },
 	{ MODKEY,              XK_0,      view,           {.ui = ~0 } },

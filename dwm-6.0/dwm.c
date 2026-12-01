@@ -227,6 +227,7 @@ static void setup(void);
 static void showhide(Client *c);
 static void sigchld(int unused);
 static void spawn(const Arg *arg);
+static void swapmon(const Arg *arg);
 static void tag(const Arg *arg);
 static void tagmon(const Arg *arg);
 static int textnw(const char *text, unsigned int len);
@@ -285,6 +286,7 @@ static Cursor cursor[CurLast];
 static Display *dpy;
 static DC dc;
 static Monitor *mons = NULL, *selmon = NULL;
+static Monitor *lastmon = NULL, *curmon = NULL; /* focused monitor before the current one, for swapmon */
 static Window root;
 
 /* configuration, allows nested code to access above variables */
@@ -528,6 +530,10 @@ cleanupmon(Monitor *mon) {
 		for(m = mons; m && m->next != mon; m = m->next);
 		m->next = mon->next;
 	}
+	if(lastmon == mon)
+		lastmon = NULL;
+	if(curmon == mon)
+		curmon = NULL;
 	XUnmapWindow(dpy, mon->barwin);
 	XDestroyWindow(dpy, mon->barwin);
 	free(mon);
@@ -866,6 +872,10 @@ focus(Client *c) {
 	if(selmon->sel && selmon->sel != c)
 		unfocus(selmon->sel, False);
 	if(c) {
+		if(c->mon != curmon) {
+			lastmon = curmon;
+			curmon = c->mon;
+		}
 		if(c->mon != selmon)
 			selmon = c->mon;
 		if(c->isurgent)
@@ -2235,6 +2245,41 @@ int
 xerrorstart(Display *dpy, XErrorEvent *ee) {
 	die("dwm: another window manager is already running\n");
 	return -1;
+}
+
+/* swap the focused window with the selected window of the previously
+ * focused monitor: each takes the other's monitor, tags and place in
+ * the layout; focus follows, so pressing again swaps them back */
+void
+swapmon(const Arg *arg) {
+	Client *a = selmon->sel, *b, **pa, **pb, *t;
+	Monitor *ma = selmon, *mb;
+	unsigned int tags;
+
+	for(mb = mons; mb && mb != lastmon; mb = mb->next);
+	if(!a || !mb || mb == ma || !(b = mb->sel) || a->isfloating || b->isfloating)
+		return;
+	for(pa = &ma->clients; *pa != a; pa = &(*pa)->next);
+	for(pb = &mb->clients; *pb != b; pb = &(*pb)->next);
+	*pa = b;
+	*pb = a;
+	t = a->next;
+	a->next = b->next;
+	b->next = t;
+	detachstack(a);
+	detachstack(b);
+	tags = a->tags;
+	a->tags = b->tags;
+	b->tags = tags;
+	a->mon = mb;
+	b->mon = ma;
+	attachstack(a);
+	attachstack(b);
+	ma->sel = b;
+	mb->sel = a;
+	focus(a);
+	arrange(ma);
+	arrange(mb);
 }
 
 void
