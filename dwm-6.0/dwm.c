@@ -296,7 +296,7 @@ struct NumTags { char limitexceeded[LENGTH(tags) > 31 ? -1 : 1]; };
 /* function implementations */
 void
 applyrules(Client *c) {
-	const char *class, *instance;
+	const char *class, *instance, *target;
 	unsigned int i;
 	const Rule *r;
 	Monitor *m;
@@ -319,6 +319,20 @@ applyrules(Client *c) {
 			for(m = mons; m && m->num != r->monitor; m = m->next);
 			if(m)
 				c->mon = m;
+		}
+	}
+	/* instance or class "dwm@M:T": monitor M (0-based), tag T (1-based);
+	 * the class too, because some programs (Chrome) only let you set that */
+	target = !strncmp(instance, "dwm@", 4) ? instance
+	       : !strncmp(class, "dwm@", 4) ? class : NULL;
+	if(target) {
+		int mn, tg;
+		if(sscanf(target + 4, "%d:%d", &mn, &tg) == 2) {
+			for(m = mons; m && m->num != mn; m = m->next);
+			if(m)
+				c->mon = m;
+			if(tg >= 1 && tg <= (int)LENGTH(tags))
+				c->tags = 1 << (tg - 1);
 		}
 	}
 	if(ch.res_class)
