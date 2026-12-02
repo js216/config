@@ -27,6 +27,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -281,6 +282,8 @@ static void (*handler[LASTEvent]) (XEvent *) = {
 	[UnmapNotify] = unmapnotify
 };
 static Atom wmatom[WMLast], netatom[NetLast];
+static Atom dwmnext;          /* root property "M:T": place the next new window */
+static time_t dwmnextset;     /* when _DWM_NEXT was last set */
 static Bool running = True;
 static Cursor cursor[CurLast];
 static Display *dpy;
@@ -299,9 +302,26 @@ static Window root;
 struct NumTags { char limitexceeded[LENGTH(tags) > 31 ? -1 : 1]; };
 
 /* function implementations */
+
+/* place c by a target "M:T": monitor M (0-based), tag T (1-based) */
+static void
+applytarget(Client *c, const char *s) {
+	int mn, tg;
+	Monitor *m;
+
+	if(sscanf(s, "%d:%d", &mn, &tg) != 2)
+		return;
+	for(m = mons; m && m->num != mn; m = m->next);
+	if(m)
+		c->mon = m;
+	if(tg >= 1 && tg <= (int)LENGTH(tags))
+		c->tags = 1 << (tg - 1);
+}
+
 void
 applyrules(Client *c) {
 	const char *class, *instance, *target;
+	char next[32];
 	unsigned int i;
 	const Rule *r;
 	Monitor *m;
@@ -330,15 +350,15 @@ applyrules(Client *c) {
 	 * the class too, because some programs (Chrome) only let you set that */
 	target = !strncmp(instance, "dwm@", 4) ? instance
 	       : !strncmp(class, "dwm@", 4) ? class : NULL;
-	if(target) {
-		int mn, tg;
-		if(sscanf(target + 4, "%d:%d", &mn, &tg) == 2) {
-			for(m = mons; m && m->num != mn; m = m->next);
-			if(m)
-				c->mon = m;
-			if(tg >= 1 && tg <= (int)LENGTH(tags))
-				c->tags = 1 << (tg - 1);
-		}
+	if(target)
+		applytarget(c, target + 4);
+	/* otherwise a one-shot target on the root window, for programs that
+	 * hand new windows to a running process (Chrome); it is used up by
+	 * the next window, and ignored once older than 5 seconds */
+	else if(gettextprop(root, dwmnext, next, sizeof next)) {
+		XDeleteProperty(dpy, root, dwmnext);
+		if(time(NULL) - dwmnextset <= 5)
+			applytarget(c, next);
 	}
 	if(ch.res_class)
 		XFree(ch.res_class);
@@ -1391,6 +1411,10 @@ propertynotify(XEvent *e) {
 
 	if((ev->window == root) && (ev->atom == XA_WM_NAME))
 		updatestatus();
+	else if((ev->window == root) && (ev->atom == dwmnext)) {
+		if(ev->state == PropertyNewValue)
+			dwmnextset = time(NULL);
+	}
 	else if(ev->state == PropertyDelete)
 		return; /* ignore */
 	else if((c = wintoclient(ev->window))) {
@@ -1711,6 +1735,7 @@ setup(void) {
 	wmatom[WMTakeFocus] = XInternAtom(dpy, "WM_TAKE_FOCUS", False);
 	netatom[NetActiveWindow] = XInternAtom(dpy, "_NET_ACTIVE_WINDOW", False);
 	netatom[NetSupported] = XInternAtom(dpy, "_NET_SUPPORTED", False);
+	dwmnext = XInternAtom(dpy, "_DWM_NEXT", False);
 	netatom[NetWMName] = XInternAtom(dpy, "_NET_WM_NAME", False);
 	netatom[NetWMState] = XInternAtom(dpy, "_NET_WM_STATE", False);
 	netatom[NetWMFullscreen] = XInternAtom(dpy, "_NET_WM_STATE_FULLSCREEN", False);
