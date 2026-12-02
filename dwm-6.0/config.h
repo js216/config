@@ -1,5 +1,7 @@
 /* See LICENSE file for copyright and license details. */
 
+#include <X11/XF86keysym.h>
+
 /* appearance */
 static const char font[]            = "-*-terminus-medium-r-*-*-16-*-*-*-*-*-*-*";
 static const char normbordercolor[] = "black";
@@ -102,6 +104,9 @@ static Key keys[] = {
 	{ MODKEY,              XK_u,      spawn,          {.v = mute } },
 	{ MODKEY,              XK_i,      spawn,          {.v = vdown } },
 	{ MODKEY,              XK_o,      spawn,          {.v = vup } },
+	{ 0,                   XF86XK_AudioMute,        spawn, {.v = mute } },
+	{ 0,                   XF86XK_AudioLowerVolume, spawn, {.v = vdown } },
+	{ 0,                   XF86XK_AudioRaiseVolume, spawn, {.v = vup } },
 	{ MODKEY,              XK_p,      spawn,          {.v = dmenucmd } },
 	{ MODKEY,              XK_a,      spawn,          {.v = filescmd } },
 	{ MODKEY,              XK_s,      spawn,          {.v = nullcmd } },
