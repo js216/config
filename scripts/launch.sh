@@ -6,6 +6,7 @@
 
 cat=${XDG_CACHE_HOME:-$HOME/.cache}/catalog
 
+# Sorted, so that fzf lists equally good matches alphabetically.
 # Only documents, pictures, media and top-level CAD files: source code and
 # generated outputs (gerbers, objects, zips) drown what you look for.
 docs='.*\.(pdf|docx?|xlsx?|pptx?|od[tsp]|rtf|md|txt|csv|png|jpe?g|gif|svg|dxf|stp|step|fcstd|kicad_pro|epub|djvu|mobi|mp3|flac|ogg|wav|mp4|mkv|webm|avi)'
@@ -15,7 +16,7 @@ update() {
 		-o -name dl -o -name target -o -name node_modules \
 		-o -name __pycache__ -o -name tmp -o -name venv \) -prune \
 		-o -type f -regextype posix-extended -iregex "$docs" -print 2>/dev/null |
-		sed "s|^$HOME/||" > "$cat.$$" && mv "$cat.$$" "$cat"
+		sed "s|^$HOME/||" | LC_ALL=C sort -f > "$cat.$$" && mv "$cat.$$" "$cat"
 }
 
 mkdir -p "${cat%/*}"
