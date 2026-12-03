@@ -3,8 +3,9 @@
 # the launch.sh catalog with fzf. Enter starts or opens what you pick (Tab
 # marks several), Esc doesn't; either way xterm is asked to iconify, which
 # dwm takes as hide, and the next show starts a fresh search. Files show
-# as ~/path; a search that matches nothing runs as a command line. Ctrl-R
-# rescans the files. With -l [-r], only print the list.
+# as ~/path; a search that matches nothing runs as a command line. Ctrl-O
+# opens the picked file's folder in mc, in a new xterm. Ctrl-R rescans the
+# files. With -l [-r], only print the list.
 
 l=$(dirname "$0")/launch.sh
 
@@ -32,14 +33,28 @@ case $1 in
 	;;
 esac
 
+# Ctrl-O makes fzf print a line "ctrl-o" before the picks
 list | fzf -e -m --scheme=path --bind enter:accept-or-print-query \
-	--bind "ctrl-r:reload('$0' -l -r)" |
-	while IFS= read -r f; do
-		case $f in
+	--bind ctrl-o:print"(ctrl-o)"+accept \
+	--bind "ctrl-r:reload('$0' -l -r)" | {
+	IFS= read -r f || exit
+	key=
+	if [ "$f" = ctrl-o ]; then
+		key=ctrl-o
+		IFS= read -r f || f=
+	fi
+	while [ -n "$f" ]; do
+		case $key$f in
+		ctrl-o"~/"*)
+			d=$HOME/${f#\~/}
+			setsid -f xterm -tn xterm-256color -e mc "${d%/*}" >/dev/null 2>&1 ;;
+		ctrl-o*) ;;
 		"~/"*) "$l" "${f#\~/}" ;;
 		*) setsid -f sh -c "$f" >/dev/null 2>&1 </dev/null ;;
 		esac
+		IFS= read -r f || f=
 	done
+}
 hide
 # start afresh from the file, so each show is a fresh search and edits to
 # this script apply
