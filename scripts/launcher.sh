@@ -4,7 +4,8 @@
 # marks several), Esc doesn't; either way xterm is asked to iconify, which
 # dwm takes as hide, and the next show starts a fresh search. Files show
 # as ~/path; a search that matches nothing runs as a command line. Ctrl-O
-# opens the picked file's folder in mc, in a new xterm. Ctrl-R rescans the
+# opens the folder of the picked file, or of the program, in mc, in a new
+# xterm. Ctrl-R rescans the
 # files. With -l [-r], only print the list.
 
 l=$(dirname "$0")/launch.sh
@@ -19,6 +20,11 @@ progs() (
 list() {
 	progs
 	"$l" "$@" | sed 's|^|~/|'
+}
+
+# mc in a new xterm, in the folder of file $1
+inmc() {
+	setsid -f xterm -tn xterm-256color -e mc "${1%/*}" >/dev/null 2>&1
 }
 
 hide() {
@@ -45,10 +51,8 @@ list | fzf -e -m --scheme=path --bind enter:accept-or-print-query \
 	fi
 	while [ -n "$f" ]; do
 		case $key$f in
-		ctrl-o"~/"*)
-			d=$HOME/${f#\~/}
-			setsid -f xterm -tn xterm-256color -e mc "${d%/*}" >/dev/null 2>&1 ;;
-		ctrl-o*) ;;
+		ctrl-o"~/"*) inmc "$HOME/${f#\~/}" ;;
+		ctrl-o*) p=$(command -v "$f") && inmc "$p" ;;
 		"~/"*) "$l" "${f#\~/}" ;;
 		*) setsid -f sh -c "$f" >/dev/null 2>&1 </dev/null ;;
 		esac
