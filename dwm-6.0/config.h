@@ -54,9 +54,13 @@ static const Layout layouts[] = {
 #define SHCMD(cmd) { .v = (const char*[]){ "/bin/sh", "-c", cmd, NULL } }
 
 /* commands */
-static const char *dmenucmd[]      = { "rofi", "-show", "combi",
-	"-modes", "combi,run,files:/home/jk/personal/config/scripts/launch.sh",
-	"-combi-modes", "run,files", NULL };
+/* Mod+space: a finder for programs and files that stays running in this
+ * xterm and only shows and hides, so it is there at once; the xterm hides
+ * itself after each search */
+static const char launchername[] = "dwmlauncher";
+static const char *launchercmd[]   = { "xterm", "-name", launchername,
+	"-xrm", "*allowWindowOps: true",
+	"-e", "/home/jk/personal/config/scripts/launcher.sh", NULL };
 static const char *termcmd[]       = { "xterm", NULL };
 static const char *filescmd[]      = { "doublecmd", NULL };
 static const char *xkillcmd[]      = { "xkill", NULL };
@@ -107,7 +111,7 @@ static Key keys[] = {
 	{ 0,                   XF86XK_AudioMute,        spawn, {.v = mute } },
 	{ 0,                   XF86XK_AudioLowerVolume, spawn, {.v = vdown } },
 	{ 0,                   XF86XK_AudioRaiseVolume, spawn, {.v = vup } },
-	{ MODKEY,              XK_p,      spawn,          {.v = dmenucmd } },
+	{ MODKEY,              XK_space,  togglelauncher, {.v = launchercmd } },
 	{ MODKEY,              XK_a,      spawn,          {.v = filescmd } },
 	{ MODKEY,              XK_s,      spawn,          {.v = nullcmd } },
 	{ MODKEY,              XK_d,      spawn,          {.v = nullcmd } },
@@ -132,7 +136,6 @@ static Key keys[] = {
 	{ MODKEY,              XK_0,      view,           {.ui = ~0 } },
 	{ MODKEY,              XK_comma,  focusmon,       {.i = -1 } },
 	{ MODKEY,              XK_period, focusmon,       {.i = +1 } },
-	{ MODKEY,              XK_space,  setlayout,      {0} },
 	//{ MODKEY,              XK_Right,  moveresize,     {.v = (int []){ 25, 0, 0, 0 }}},
 	//{ MODKEY,              XK_Left,   moveresize,     {.v = (int []){ -25, 0, 0, 0 }}},
 	{ MODKEY|ShiftMask,    XK_q,      quit,           {0} },

@@ -229,6 +229,7 @@ static void showhide(Client *c);
 static void sigchld(int unused);
 static void spawn(const Arg *arg);
 static void swapmon(const Arg *arg);
+static void togglelauncher(const Arg *arg);
 static void tag(const Arg *arg);
 static void tagmon(const Arg *arg);
 static int textnw(const char *text, unsigned int len);
@@ -282,6 +283,7 @@ static void (*handler[LASTEvent]) (XEvent *) = {
 	[UnmapNotify] = unmapnotify
 };
 static Atom wmatom[WMLast], netatom[NetLast];
+static Atom wmchangestate;    /* iconify request, from the launcher */
 static Atom dwmnext;          /* root property "M:T": place the next new window */
 static time_t dwmnextset;     /* when _DWM_NEXT was last set */
 static Bool running = True;
@@ -290,6 +292,7 @@ static Display *dpy;
 static DC dc;
 static Monitor *mons = NULL, *selmon = NULL;
 static Monitor *lastmon = NULL, *curmon = NULL; /* focused monitor before the current one, for swapmon */
+static Client *launcher = NULL;   /* the window togglelauncher shows and hides */
 static Client *moved = NULL;      /* window swapmon moved to an empty monitor, */
 static Monitor *movedfrom = NULL; /* where it came from, */
 static unsigned int movedtags;    /* and its tags there */
@@ -318,6 +321,29 @@ applytarget(Client *c, const char *s) {
 		c->tags = 1 << (tg - 1);
 }
 
+/* make c cover its whole monitor, bar included */
+static void
+fill(Client *c) {
+	Monitor *m = c->mon;
+
+	c->x = m->mx;
+	c->y = m->my;
+	c->w = m->mw - 2 * c->bw;
+	c->h = m->mh - 2 * c->bw;
+}
+
+/* hide the launcher: no tags, so it shows nowhere, but keeps running */
+static void
+hidelauncher(void) {
+	Monitor *m = launcher->mon;
+
+	launcher->tags = 0;
+	if(m->sel == launcher)
+		for(m->sel = m->stack; m->sel && !ISVISIBLE(m->sel); m->sel = m->sel->snext);
+	focus(NULL);
+	arrange(m);
+}
+
 void
 applyrules(Client *c) {
 	const char *class, *instance, *target;
@@ -333,6 +359,10 @@ applyrules(Client *c) {
 	class    = ch.res_class ? ch.res_class : broken;
 	instance = ch.res_name  ? ch.res_name  : broken;
 
+	if(!launcher && !strcmp(instance, launchername)) {
+		launcher = c;
+		c->isfloating = True;
+	}
 	for(i = 0; i < LENGTH(rules); i++) {
 		r = &rules[i];
 		if((!r->title || strstr(c->name, r->title))
@@ -399,7 +429,8 @@ applysizehints(Client *c, int *x, int *y, int *w, int *h, Bool interact) {
 		*h = bh;
 	if(*w < bh)
 		*w = bh;
-	if(resizehints || c->isfloating || !c->mon->lt[c->mon->sellt]->arrange) {
+	/* the launcher fills its monitor exactly, not in whole character cells */
+	if(c != launcher && (resizehints || c->isfloating || !c->mon->lt[c->mon->sellt]->arrange)) {
 		/* see last two sentences in ICCCM 4.1.2.3 */
 		baseismin = c->basew == c->minw && c->baseh == c->minh;
 		if(!baseismin) { /* temporarily remove base dimensions */
@@ -587,6 +618,10 @@ clientmessage(XEvent *e) {
 		if(cme->data.l[1] == netatom[NetWMFullscreen] || cme->data.l[2] == netatom[NetWMFullscreen])
 			setfullscreen(c, (cme->data.l[0] == 1 /* _NET_WM_STATE_ADD    */
 			              || (cme->data.l[0] == 2 /* _NET_WM_STATE_TOGGLE */ && !c->isfullscreen)));
+	}
+	else if(cme->message_type == wmchangestate) {
+		if(c == launcher && cme->data.l[0] == IconicState)
+			hidelauncher();
 	}
 	else if(cme->message_type == netatom[NetActiveWindow]) {
 		if(!ISVISIBLE(c)) {
@@ -1253,6 +1288,8 @@ manage(Window w, XWindowAttributes *wa) {
 	c->y = MAX(c->y, ((c->mon->by == c->mon->my) && (c->x + (c->w / 2) >= c->mon->wx)
 	           && (c->x + (c->w / 2) < c->mon->wx + c->mon->ww)) ? bh : c->mon->my);
 	c->bw = borderpx;
+	if(c == launcher)
+		fill(c);
 
 	wc.border_width = c->bw;
 	XConfigureWindow(dpy, w, CWBorderWidth, &wc);
@@ -1733,6 +1770,7 @@ setup(void) {
 	wmatom[WMDelete] = XInternAtom(dpy, "WM_DELETE_WINDOW", False);
 	wmatom[WMState] = XInternAtom(dpy, "WM_STATE", False);
 	wmatom[WMTakeFocus] = XInternAtom(dpy, "WM_TAKE_FOCUS", False);
+	wmchangestate = XInternAtom(dpy, "WM_CHANGE_STATE", False);
 	netatom[NetActiveWindow] = XInternAtom(dpy, "_NET_ACTIVE_WINDOW", False);
 	netatom[NetSupported] = XInternAtom(dpy, "_NET_SUPPORTED", False);
 	dwmnext = XInternAtom(dpy, "_DWM_NEXT", False);
@@ -1952,6 +1990,8 @@ unmanage(Client *c, Bool destroyed) {
 
 	if(c == moved)
 		moved = NULL;
+	if(c == launcher)
+		launcher = NULL;
 	/* The server grab construct avoids race conditions. */
 	detach(c);
 	detachstack(c);
@@ -2386,4 +2426,35 @@ main(int argc, char *argv[]) {
 	cleanup();
 	XCloseDisplay(dpy);
 	return EXIT_SUCCESS;
+}
+
+/* show the always running launcher on the focused monitor's current tags,
+ * or hide it if it is already showing there; start it if it isn't running */
+void
+togglelauncher(const Arg *arg) {
+	Client *c = launcher;
+	Monitor *from;
+
+	if(!c) {
+		spawn(arg);
+		return;
+	}
+	if(c->mon == selmon && ISVISIBLE(c)) {
+		hidelauncher();
+		return;
+	}
+	from = c->mon;
+	if(from != selmon) {
+		detach(c);
+		detachstack(c);
+		c->mon = selmon;
+		attach(c);
+		attachstack(c);
+		arrange(from);
+	}
+	c->tags = selmon->tagset[selmon->seltags];
+	fill(c);
+	resizeclient(c, c->x, c->y, c->w, c->h);
+	focus(c);
+	arrange(selmon);
 }
