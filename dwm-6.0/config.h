@@ -1,5 +1,7 @@
 /* See LICENSE file for copyright and license details. */
 
+#include <X11/XF86keysym.h>
+
 /* appearance */
 static const char font[]            = "-*-terminus-medium-r-*-*-16-*-*-*-*-*-*-*";
 static const char normbordercolor[] = "black";
@@ -52,7 +54,13 @@ static const Layout layouts[] = {
 #define SHCMD(cmd) { .v = (const char*[]){ "/bin/sh", "-c", cmd, NULL } }
 
 /* commands */
-static const char *dmenucmd[]      = { "rofi", "-show", "run", NULL };
+/* Mod+space: a finder for programs and files that stays running in this
+ * xterm and only shows and hides, so it is there at once; the xterm hides
+ * itself after each search */
+static const char launchername[] = "dwmlauncher";
+static const char *launchercmd[]   = { "xterm", "-name", launchername,
+	"-xrm", "*allowWindowOps: true",
+	"-e", "/home/jk/projects/config/scripts/launcher.sh", NULL };
 static const char *termcmd[]       = { "xterm", NULL };
 static const char *filescmd[]      = { "doublecmd", NULL };
 static const char *xkillcmd[]      = { "xkill", NULL };
@@ -61,7 +69,7 @@ static const char *slovene[]       = { "/home/jk/projects/config/prog/keyboard.s
 static const char *russian[]       = { "/home/jk/projects/config/prog/keyboard.sh", "ru", NULL };
 static const char *greek[]         = { "/home/jk/projects/config/prog/keyboard.sh", "gr", NULL };
 static const char *english[]       = { "/home/jk/projects/config/prog/keyboard.sh", "us", NULL };
-static const char *chromiumcmd[]   = { "/usr/bin/chromium", "--alsa-fixed-output-device=pulse", NULL };
+static const char *chromiumcmd[]   = { "/usr/bin/google-chrome", NULL };
 static const char *nullcmd[]       = { NULL };
 static const char *vup[]           = { "amixer", "--", "set", "Master", "1%+", NULL };
 static const char *vdown[]         = { "amixer", "--", "set", "Master", "1%-", NULL };
@@ -71,9 +79,11 @@ static const char *kcmd[]          = { "sh", "/home/jk/projects/config/k.sh", NU
 static const char *mpdtogglecmd[]  = { "/usr/bin/mpc", "toggle", NULL };
 static const char *audacitycmd[]   = { "audacity", NULL };
 static const char *calccmd[]       = { "st", "-g", "41x24", "orpie", NULL };
-static const char *invertcmd[]     = { "xcalib", "-invert", "-alter", NULL };
+static const char *paintcmd[]      = { "/home/jk/projects/mspaint/mspaint", NULL };
+static const char *mixercmd[]      = { "xterm", "-e", "pulsemixer", NULL };
 static const char *bpcmd[]         = { "brightnessctl", "set", "400+", NULL };
 static const char *bmcmd[]         = { "brightnessctl", "set", "400-", NULL };
+static const char *findcursorcmd[] = { "/home/jk/projects/prog/find-cursor/find-cursor", "-s", "640", "-d", "80", "-l", "8", "-o", "2", "-O", "cyan", "-c", "red", NULL };
 
 static Key keys[] = {
 	/* modifier            key        function        argument */
@@ -99,7 +109,11 @@ static Key keys[] = {
 	{ MODKEY,              XK_u,      spawn,          {.v = mute } },
 	{ MODKEY,              XK_i,      spawn,          {.v = vdown } },
 	{ MODKEY,              XK_o,      spawn,          {.v = vup } },
-	{ MODKEY,              XK_p,      spawn,          {.v = dmenucmd } },
+	{ 0,                   XF86XK_AudioMute,        spawn, {.v = mute } },
+	{ 0,                   XF86XK_AudioLowerVolume, spawn, {.v = vdown } },
+	{ 0,                   XF86XK_AudioRaiseVolume, spawn, {.v = vup } },
+	{ MODKEY,              XK_p,      spawn,          {.v = paintcmd } },
+	{ MODKEY,              XK_space,  togglelauncher, {.v = launchercmd } },
 	{ MODKEY,              XK_a,      spawn,          {.v = filescmd } },
 	{ MODKEY,              XK_s,      spawn,          {.v = nullcmd } },
 	{ MODKEY,              XK_d,      spawn,          {.v = nullcmd } },
@@ -118,12 +132,12 @@ static Key keys[] = {
 	//{ MODKEY,              XK_n,      setlayout,      {.v = &layouts[8]} },
 	{ MODKEY,              XK_m,      setlayout,      {.v = &layouts[2]} },
 	{ MODKEY,              XK_Return, zoom,           {0} },
+	{ MODKEY,              XK_backslash, swapmon,     {0} },
 	{ MODKEY,              XK_Down,   spawn,          {.v = bmcmd } },
 	{ MODKEY,              XK_Up,     spawn,          {.v = bpcmd } },
 	{ MODKEY,              XK_0,      view,           {.ui = ~0 } },
 	{ MODKEY,              XK_comma,  focusmon,       {.i = -1 } },
 	{ MODKEY,              XK_period, focusmon,       {.i = +1 } },
-	{ MODKEY,              XK_space,  setlayout,      {0} },
 	//{ MODKEY,              XK_Right,  moveresize,     {.v = (int []){ 25, 0, 0, 0 }}},
 	//{ MODKEY,              XK_Left,   moveresize,     {.v = (int []){ -25, 0, 0, 0 }}},
 	{ MODKEY|ShiftMask,    XK_q,      quit,           {0} },
@@ -133,7 +147,7 @@ static Key keys[] = {
 	{ MODKEY|ShiftMask,    XK_t,      spawn,          {.v = nullcmd } },
 	{ MODKEY|ShiftMask,    XK_z,      spawn,          {.v = nullcmd } },
 	{ MODKEY|ShiftMask,    XK_u,      spawn,          {.v = nullcmd } },
-	{ MODKEY|ShiftMask,    XK_i,      spawn,          {.v = invertcmd } },
+	{ MODKEY|ShiftMask,    XK_i,      spawn,          {.v = mixercmd } },
 	{ MODKEY|ShiftMask,    XK_o,      spawn,          {.v = chromiumcmd } },
 	{ MODKEY|ShiftMask,    XK_p,      spawn,          {.v = mpdtogglecmd } },
 	{ MODKEY|ShiftMask,    XK_a,      spawn,          {.v = audacitycmd } },
@@ -148,7 +162,7 @@ static Key keys[] = {
 	{ MODKEY|ShiftMask,    XK_h,      spawn,          {.v = nullcmd } },
 	{ MODKEY|ShiftMask,    XK_j,      spawn,          {.v = sscmd } },
 	{ MODKEY|ShiftMask,    XK_l,      spawn,          {.v = nullcmd } },
-	{ MODKEY|ShiftMask,    XK_m,      spawn,          {.v = nullcmd } },
+	{ MODKEY|ShiftMask,    XK_m,      spawn,          {.v = findcursorcmd } },
 	{ MODKEY|ShiftMask,    XK_k,      spawn,          {.v = nullcmd } },
 	{ MODKEY|ShiftMask,    XK_c,      killclient,     {0} },
 //	{ MODKEY|ShiftMask,    XK_Down,   moveresize,     {.v = (int []){ 0, 0, 0, 25 }}},

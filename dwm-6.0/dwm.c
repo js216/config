@@ -27,6 +27,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -227,6 +228,8 @@ static void setup(void);
 static void showhide(Client *c);
 static void sigchld(int unused);
 static void spawn(const Arg *arg);
+static void swapmon(const Arg *arg);
+static void togglelauncher(const Arg *arg);
 static void tag(const Arg *arg);
 static void tagmon(const Arg *arg);
 static int textnw(const char *text, unsigned int len);
@@ -280,11 +283,19 @@ static void (*handler[LASTEvent]) (XEvent *) = {
 	[UnmapNotify] = unmapnotify
 };
 static Atom wmatom[WMLast], netatom[NetLast];
+static Atom wmchangestate;    /* iconify request, from the launcher */
+static Atom dwmnext;          /* root property "M:T": place the next new window */
+static time_t dwmnextset;     /* when _DWM_NEXT was last set */
 static Bool running = True;
 static Cursor cursor[CurLast];
 static Display *dpy;
 static DC dc;
 static Monitor *mons = NULL, *selmon = NULL;
+static Monitor *lastmon = NULL, *curmon = NULL; /* focused monitor before the current one, for swapmon */
+static Client *launcher = NULL;   /* the window togglelauncher shows and hides */
+static Client *moved = NULL;      /* window swapmon moved to an empty monitor, */
+static Monitor *movedfrom = NULL; /* where it came from, */
+static unsigned int movedtags;    /* and its tags there */
 static Window root;
 
 /* configuration, allows nested code to access above variables */
@@ -294,9 +305,49 @@ static Window root;
 struct NumTags { char limitexceeded[LENGTH(tags) > 31 ? -1 : 1]; };
 
 /* function implementations */
+
+/* place c by a target "M:T": monitor M (0-based), tag T (1-based) */
+static void
+applytarget(Client *c, const char *s) {
+	int mn, tg;
+	Monitor *m;
+
+	if(sscanf(s, "%d:%d", &mn, &tg) != 2)
+		return;
+	for(m = mons; m && m->num != mn; m = m->next);
+	if(m)
+		c->mon = m;
+	if(tg >= 1 && tg <= (int)LENGTH(tags))
+		c->tags = 1 << (tg - 1);
+}
+
+/* make c cover its whole monitor, bar included */
+static void
+fill(Client *c) {
+	Monitor *m = c->mon;
+
+	c->x = m->mx;
+	c->y = m->my;
+	c->w = m->mw - 2 * c->bw;
+	c->h = m->mh - 2 * c->bw;
+}
+
+/* hide the launcher: no tags, so it shows nowhere, but keeps running */
+static void
+hidelauncher(void) {
+	Monitor *m = launcher->mon;
+
+	launcher->tags = 0;
+	if(m->sel == launcher)
+		for(m->sel = m->stack; m->sel && !ISVISIBLE(m->sel); m->sel = m->sel->snext);
+	focus(NULL);
+	arrange(m);
+}
+
 void
 applyrules(Client *c) {
-	const char *class, *instance;
+	const char *class, *instance, *target;
+	char next[32];
 	unsigned int i;
 	const Rule *r;
 	Monitor *m;
@@ -308,6 +359,10 @@ applyrules(Client *c) {
 	class    = ch.res_class ? ch.res_class : broken;
 	instance = ch.res_name  ? ch.res_name  : broken;
 
+	if(!launcher && !strcmp(instance, launchername)) {
+		launcher = c;
+		c->isfloating = True;
+	}
 	for(i = 0; i < LENGTH(rules); i++) {
 		r = &rules[i];
 		if((!r->title || strstr(c->name, r->title))
@@ -320,6 +375,20 @@ applyrules(Client *c) {
 			if(m)
 				c->mon = m;
 		}
+	}
+	/* instance or class "dwm@M:T": monitor M (0-based), tag T (1-based);
+	 * the class too, because some programs (Chrome) only let you set that */
+	target = !strncmp(instance, "dwm@", 4) ? instance
+	       : !strncmp(class, "dwm@", 4) ? class : NULL;
+	if(target)
+		applytarget(c, target + 4);
+	/* otherwise a one-shot target on the root window, for programs that
+	 * hand new windows to a running process (Chrome); it is used up by
+	 * the next window, and ignored once older than 5 seconds */
+	else if(gettextprop(root, dwmnext, next, sizeof next)) {
+		XDeleteProperty(dpy, root, dwmnext);
+		if(time(NULL) - dwmnextset <= 5)
+			applytarget(c, next);
 	}
 	if(ch.res_class)
 		XFree(ch.res_class);
@@ -360,7 +429,8 @@ applysizehints(Client *c, int *x, int *y, int *w, int *h, Bool interact) {
 		*h = bh;
 	if(*w < bh)
 		*w = bh;
-	if(resizehints || c->isfloating || !c->mon->lt[c->mon->sellt]->arrange) {
+	/* the launcher fills its monitor exactly, not in whole character cells */
+	if(c != launcher && (resizehints || c->isfloating || !c->mon->lt[c->mon->sellt]->arrange)) {
 		/* see last two sentences in ICCCM 4.1.2.3 */
 		baseismin = c->basew == c->minw && c->baseh == c->minh;
 		if(!baseismin) { /* temporarily remove base dimensions */
@@ -514,6 +584,12 @@ cleanupmon(Monitor *mon) {
 		for(m = mons; m && m->next != mon; m = m->next);
 		m->next = mon->next;
 	}
+	if(lastmon == mon)
+		lastmon = NULL;
+	if(curmon == mon)
+		curmon = NULL;
+	if(movedfrom == mon)
+		movedfrom = NULL;
 	XUnmapWindow(dpy, mon->barwin);
 	XDestroyWindow(dpy, mon->barwin);
 	free(mon);
@@ -542,6 +618,10 @@ clientmessage(XEvent *e) {
 		if(cme->data.l[1] == netatom[NetWMFullscreen] || cme->data.l[2] == netatom[NetWMFullscreen])
 			setfullscreen(c, (cme->data.l[0] == 1 /* _NET_WM_STATE_ADD    */
 			              || (cme->data.l[0] == 2 /* _NET_WM_STATE_TOGGLE */ && !c->isfullscreen)));
+	}
+	else if(cme->message_type == wmchangestate) {
+		if(c == launcher && cme->data.l[0] == IconicState)
+			hidelauncher();
 	}
 	else if(cme->message_type == netatom[NetActiveWindow]) {
 		if(!ISVISIBLE(c)) {
@@ -852,6 +932,10 @@ focus(Client *c) {
 	if(selmon->sel && selmon->sel != c)
 		unfocus(selmon->sel, False);
 	if(c) {
+		if(c->mon != curmon) {
+			lastmon = curmon;
+			curmon = c->mon;
+		}
 		if(c->mon != selmon)
 			selmon = c->mon;
 		if(c->isurgent)
@@ -1204,6 +1288,8 @@ manage(Window w, XWindowAttributes *wa) {
 	c->y = MAX(c->y, ((c->mon->by == c->mon->my) && (c->x + (c->w / 2) >= c->mon->wx)
 	           && (c->x + (c->w / 2) < c->mon->wx + c->mon->ww)) ? bh : c->mon->my);
 	c->bw = borderpx;
+	if(c == launcher)
+		fill(c);
 
 	wc.border_width = c->bw;
 	XConfigureWindow(dpy, w, CWBorderWidth, &wc);
@@ -1222,9 +1308,13 @@ manage(Window w, XWindowAttributes *wa) {
 	attachstack(c);
 	XMoveResizeWindow(dpy, c->win, c->x + 2 * sw, c->y, c->w, c->h); /* some windows require this */
 	setclientstate(c, NormalState);
-	if (c->mon == selmon)
-		unfocus(selmon->sel, False);
-	c->mon->sel = c;
+	/* a window opened on a hidden tag must not become its monitor's
+	 * selection, or that monitor's bar shows its title */
+	if(ISVISIBLE(c)) {
+		if (c->mon == selmon)
+			unfocus(selmon->sel, False);
+		c->mon->sel = c;
+	}
 	arrange(c->mon);
 	XMapWindow(dpy, c->win);
 	focus(NULL);
@@ -1358,6 +1448,10 @@ propertynotify(XEvent *e) {
 
 	if((ev->window == root) && (ev->atom == XA_WM_NAME))
 		updatestatus();
+	else if((ev->window == root) && (ev->atom == dwmnext)) {
+		if(ev->state == PropertyNewValue)
+			dwmnextset = time(NULL);
+	}
 	else if(ev->state == PropertyDelete)
 		return; /* ignore */
 	else if((c = wintoclient(ev->window))) {
@@ -1676,8 +1770,10 @@ setup(void) {
 	wmatom[WMDelete] = XInternAtom(dpy, "WM_DELETE_WINDOW", False);
 	wmatom[WMState] = XInternAtom(dpy, "WM_STATE", False);
 	wmatom[WMTakeFocus] = XInternAtom(dpy, "WM_TAKE_FOCUS", False);
+	wmchangestate = XInternAtom(dpy, "WM_CHANGE_STATE", False);
 	netatom[NetActiveWindow] = XInternAtom(dpy, "_NET_ACTIVE_WINDOW", False);
 	netatom[NetSupported] = XInternAtom(dpy, "_NET_SUPPORTED", False);
+	dwmnext = XInternAtom(dpy, "_DWM_NEXT", False);
 	netatom[NetWMName] = XInternAtom(dpy, "_NET_WM_NAME", False);
 	netatom[NetWMState] = XInternAtom(dpy, "_NET_WM_STATE", False);
 	netatom[NetWMFullscreen] = XInternAtom(dpy, "_NET_WM_STATE_FULLSCREEN", False);
@@ -1892,6 +1988,10 @@ unmanage(Client *c, Bool destroyed) {
 	Monitor *m = c->mon;
 	XWindowChanges wc;
 
+	if(c == moved)
+		moved = NULL;
+	if(c == launcher)
+		launcher = NULL;
 	/* The server grab construct avoids race conditions. */
 	detach(c);
 	detachstack(c);
@@ -2219,6 +2319,83 @@ xerrorstart(Display *dpy, XErrorEvent *ee) {
 	return -1;
 }
 
+/* move c to monitor m with the given tags, as master, and focus it */
+static void
+movetomon(Client *c, Monitor *m, unsigned int tags) {
+	Monitor *from = c->mon;
+	Client *t;
+
+	detach(c);
+	detachstack(c);
+	c->mon = m;
+	c->tags = tags;
+	attach(c);
+	attachstack(c);
+	for(t = from->stack; t && !ISVISIBLE(t); t = t->snext);
+	from->sel = t;
+	focus(c);
+	arrange(from);
+	arrange(m);
+}
+
+/* swap the focused window with the selected window of the previously
+ * focused monitor: each takes the other's monitor, tags and place in
+ * the layout; focus follows, so pressing again swaps them back.
+ * On an empty monitor, bring the last focused window there instead;
+ * pressing again with that window focused sends it back. */
+void
+swapmon(const Arg *arg) {
+	Client *a = selmon->sel, *b, **pa, **pb, *t;
+	Monitor *ma = selmon, *mb;
+	unsigned int tags;
+
+	if(!a) {
+		for(mb = mons; mb && mb != curmon; mb = mb->next);
+		if(!mb || mb == ma || !(b = mb->sel) || b->isfloating)
+			return;
+		moved = b;
+		movedfrom = mb;
+		movedtags = b->tags;
+		movetomon(b, ma, ma->tagset[ma->seltags]);
+		return;
+	}
+	if(a == moved) {
+		mb = movedfrom;
+		moved = NULL;
+		movedfrom = NULL;
+		if(mb && mb != ma && !a->isfloating) {
+			movetomon(a, mb, movedtags);
+			return;
+		}
+	}
+	for(mb = mons; mb && mb != lastmon; mb = mb->next);
+	if(!a || !mb || mb == ma || !(b = mb->sel) || a->isfloating || b->isfloating)
+		return;
+	for(pa = &ma->clients; *pa != a; pa = &(*pa)->next);
+	for(pb = &mb->clients; *pb != b; pb = &(*pb)->next);
+	*pa = b;
+	*pb = a;
+	t = a->next;
+	a->next = b->next;
+	b->next = t;
+	detachstack(a);
+	detachstack(b);
+	tags = a->tags;
+	a->tags = b->tags;
+	b->tags = tags;
+	a->mon = mb;
+	b->mon = ma;
+	attachstack(a);
+	attachstack(b);
+	ma->sel = b;
+	mb->sel = a;
+	if(b == moved)
+		moved = NULL;
+	focus(a);
+	arrange(ma);
+	arrange(mb);
+}
+
 void
 zoom(const Arg *arg) {
 	Client *c = selmon->sel;
@@ -2249,4 +2426,35 @@ main(int argc, char *argv[]) {
 	cleanup();
 	XCloseDisplay(dpy);
 	return EXIT_SUCCESS;
+}
+
+/* show the always running launcher on the focused monitor's current tags,
+ * or hide it if it is already showing there; start it if it isn't running */
+void
+togglelauncher(const Arg *arg) {
+	Client *c = launcher;
+	Monitor *from;
+
+	if(!c) {
+		spawn(arg);
+		return;
+	}
+	if(c->mon == selmon && ISVISIBLE(c)) {
+		hidelauncher();
+		return;
+	}
+	from = c->mon;
+	if(from != selmon) {
+		detach(c);
+		detachstack(c);
+		c->mon = selmon;
+		attach(c);
+		attachstack(c);
+		arrange(from);
+	}
+	c->tags = selmon->tagset[selmon->seltags];
+	fill(c);
+	resizeclient(c, c->x, c->y, c->w, c->h);
+	focus(c);
+	arrange(selmon);
 }

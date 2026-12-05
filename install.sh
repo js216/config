@@ -15,6 +15,7 @@ ln -i gitconfig     ~/.gitconfig
 cp -ri mc ~/.config
 cp -ri ncmpcpp ~/.ncmpcpp
 cp -ri vim ~/.vim
+mkdir -p ~/.vim/undo ~/.vimtmp
 
 mkdir -p ~/.local/share/mime/packages
 ln -i local-mp.xml  ~/.local/share/mime/packages
