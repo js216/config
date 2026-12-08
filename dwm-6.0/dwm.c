@@ -92,6 +92,7 @@ struct Client {
 	int bw, oldbw;
 	unsigned int tags;
 	Bool isfixed, isfloating, isurgent, neverfocus, oldstate, isfullscreen;
+	Bool iscentred;
 	Client *next;
 	Client *snext;
 	Monitor *mon;
@@ -154,6 +155,7 @@ typedef struct {
 	unsigned int tags;
 	Bool isfloating;
 	int monitor;
+	Bool iscentred;  /* in the middle of its monitor (floating windows) */
 } Rule;
 
 /* function declarations */
@@ -370,6 +372,7 @@ applyrules(Client *c) {
 		&& (!r->instance || strstr(instance, r->instance)))
 		{
 			c->isfloating = r->isfloating;
+			c->iscentred = r->iscentred;
 			c->tags |= r->tags;
 			for(m = mons; m && m->num != r->monitor; m = m->next);
 			if(m)
@@ -1293,6 +1296,10 @@ manage(Window w, XWindowAttributes *wa) {
 	c->bw = borderpx;
 	if(c == launcher)
 		fill(c);
+	else if(c->iscentred) {
+		c->x = c->mon->wx + (c->mon->ww - WIDTH(c)) / 2;
+		c->y = c->mon->wy + (c->mon->wh - HEIGHT(c)) / 2;
+	}
 
 	wc.border_width = c->bw;
 	XConfigureWindow(dpy, w, CWBorderWidth, &wc);

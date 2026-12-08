@@ -19,12 +19,13 @@ static const Bool topbar            = False;    /* False means bottom bar */
 static const char *tags[] = { "1", "2", "3", "4", "5", "6", "7", "8", "9" };
 
 static const Rule rules[] = {
-	/* class       instance  title     tags mask     isfloating   monitor */
+	/* class       instance  title     tags mask     isfloating   monitor  centred */
 	{ "Grpn",      NULL,     NULL,     0,            True,        -1 },
 	{ "st",        "st",     "orpie",  0,            True,        -1 },
 	{ "Gimp",      NULL,     NULL,     0,            True,        -1 },
 	{ "Stopwatch", NULL,     NULL,     0,            True,        -1 },
 	{ "Firefox",   NULL,     NULL,     1 << 8,       False,       -1 },
+	{ NULL,        "mixer",  NULL,     0,            True,        -1,      True },
 };
 
 /* layout(s) */
@@ -80,7 +81,8 @@ static const char *mpdtogglecmd[]  = { "/usr/bin/mpc", "toggle", NULL };
 static const char *audacitycmd[]   = { "audacity", NULL };
 static const char *calccmd[]       = { "st", "-g", "41x24", "orpie", NULL };
 static const char *paintcmd[]      = { "/home/jk/prog/mspaint/mspaint", NULL };
-static const char *mixercmd[]      = { "xterm", "-e", "alsamixer", NULL };
+static const char *mixercmd[]      = { "xterm", "-name", "mixer", "-geometry", "100x25",
+	"-e", "alsamixer", NULL };
 static const char *bpcmd[]         = { "brightnessctl", "set", "400+", NULL };
 static const char *bmcmd[]         = { "brightnessctl", "set", "400-", NULL };
 static const char *findcursorcmd[] = { "/home/jk/prog/find-cursor/find-cursor", "-s", "640", "-d", "80", "-l", "8", "-o", "2", "-c", "red", NULL };
