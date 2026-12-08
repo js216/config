@@ -33,20 +33,27 @@ xrandr --output DP-4 --mode 3840x2160 --pos 7680x0 --primary
 # set desktop background
 /usr/bin/feh --bg-fill /home/jk/personal/bg-colorized.png
 
+# keyboard remaps; the status loop below reapplies them when needed
+keys() {
+   xkbset m
+   xmodmap -e "keycode 9 = Caps_Lock"
+   xmodmap -e 'clear Lock' -e 'keycode 66 = Escape'
+   xmodmap -e "keycode 108 = Pointer_Button1"
+   xmodmap -e "keycode 135 = Pointer_Button2"
+   xmodmap -e "keycode 105 = Pointer_Button3"
+}
+
 # status bar for dwm
 while true; do
    xsetroot -name "\
        $( free | awk 'FNR == 2 {printf "%.0f%%",$3/$2*100}') $(cat /proc/loadavg|awk '{print $2}'|sed 's/,//') $( date +"%a %F %R" )" && sleep 10s
    xkbset m
+   # a replugged keyboard (or udevadm trigger) gets the default keymap back
+   xmodmap -pke | grep -q '^keycode  66 = Escape' || keys
 done &
 
 # remap some keyboard keys
-xkbset m
-xmodmap -e "keycode 9 = Caps_Lock"
-xmodmap -e 'clear Lock' -e 'keycode 66 = Escape'
-xmodmap -e "keycode 108 = Pointer_Button1"
-xmodmap -e "keycode 135 = Pointer_Button2"
-xmodmap -e "keycode 105 = Pointer_Button3"
+keys
 
 # to make arduino work
 _JAVA_AWT_WM_NONREPARENTING=1
