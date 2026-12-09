@@ -36,8 +36,8 @@ xrandr --output DP-4 --mode 3840x2160 --pos 7680x0 --primary
 # keyboard remaps; the status loop below reapplies them when needed
 keys() {
    xkbset m
-   xmodmap -e "keycode 9 = Caps_Lock"
-   xmodmap -e 'clear Lock' -e 'keycode 66 = Escape'
+   # swap Esc and Caps in XKB itself; xmodmap leaves Chrome half-swapped
+   setxkbmap -option '' -option caps:swapescape
    xmodmap -e "keycode 108 = Pointer_Button1"
    xmodmap -e "keycode 135 = Pointer_Button2"
    xmodmap -e "keycode 105 = Pointer_Button3"
