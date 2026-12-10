@@ -1845,6 +1845,8 @@ sigchld(int unused) {
 
 void
 spawn(const Arg *arg) {
+	if(!((char **)arg->v)[0]) /* nullcmd: the key is bound to nothing */
+		return;
 	if(fork() == 0) {
 		if(dpy)
 			close(ConnectionNumber(dpy));
