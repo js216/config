@@ -62,7 +62,7 @@ static const char *launchercmd[]   = { "xterm", "-name", launchername,
 	"-xrm", "*allowWindowOps: true",
 	"-e", "/home/jk/projects/config/scripts/launcher.sh", NULL };
 static const char *termcmd[]       = { "xterm", NULL };
-static const char *filescmd[]      = { "doublecmd", NULL };
+static const char *filescmd[]      = { "picman", NULL };
 static const char *xkillcmd[]      = { "xkill", NULL };
 static const char *editcmd[]       = { "mousepad", NULL };
 static const char *slovene[]       = { "/home/jk/projects/config/prog/keyboard.sh", "si", NULL };
